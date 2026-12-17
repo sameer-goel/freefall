@@ -46,7 +46,7 @@ private func freshState(suite: String = "ai.freefall.app.first-model-tests") -> 
 
 @MainActor @Test func aPulledOllamaVisionModelIsUsedWhenNothingElseWorks() {
     let (s, _) = freshState()
-    s.listOllamaModels = { done in done(["llama3:8b", "qwen2.5vl:7b"]) }
+    s.listOllamaModels = { done in done([OllamaModel(name: "llama3:8b"), OllamaModel(name: "qwen2.5vl:7b")]) }
     var finished = false
     s.pickFirstModel { finished = true }
     let deadline = Date().addingTimeInterval(2)
@@ -196,4 +196,27 @@ private func freshState(suite: String = "ai.freefall.app.first-model-tests") -> 
     #expect(next.provider == s.provider && next.provider == "Demo")
     #expect(next.model == s.model)
     #expect(!next.providerPickedForMe)
+}
+
+/// The Local pick asks Ollama's native endpoint for what each model can see,
+/// and only ever on this Mac.
+@Test func theTagsProbeStaysOnLoopbackAndMapsTheApiBase() {
+    #expect(AppState.tagsURL(for: "http://127.0.0.1:11434/v1")?.absoluteString == "http://127.0.0.1:11434/api/tags")
+    #expect(AppState.tagsURL(for: "http://localhost:11434")?.absoluteString == "http://localhost:11434/api/tags")
+    #expect(AppState.tagsURL(for: "https://[::1]:11434/v1")?.absoluteString == "https://[::1]:11434/api/tags")
+    #expect(AppState.tagsURL(for: "http://elsewhere.example:11434/v1") == nil, "nothing is asked of another host")
+}
+
+@Test func theTagsReplySaysWhichModelsCanSee() {
+    // Raw strings: the JSON has quotes of its own.
+    let json = Data(#"""
+        {"models":[{"name":"llama3:8b","capabilities":["completion"]},
+         {"name":"qwen3.5:9b","capabilities":["completion","vision","tools","thinking"]},
+         {"name":"no-capabilities-here"}]}
+        """#.utf8)
+    #expect(AppState.ollamaVisionModels(json) == Set(["qwen3.5:9b"]))
+    #expect(AppState.ollamaVisionModels(Data("not json".utf8)) == nil)
+    // An older server that reports no capabilities: no flag, so the name hints still decide.
+    let bare = Data(#"{"models":[{"name":"qwen3.5:9b"}]}"#.utf8)
+    #expect(AppState.ollamaVisionModels(bare) == Set<String>())
 }

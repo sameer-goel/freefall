@@ -1,5 +1,21 @@
 import Foundation
 
+/// A model Ollama reports as pulled on this Mac.
+///
+/// `vision` is Ollama's own answer, from `/api/tags` `capabilities`, not a guess
+/// from the name: a model such as `qwen3.5:9b` sees the screen while its name
+/// carries none of the hints below. False when the server is too old to report
+/// capabilities, where the name hints still decide.
+public struct OllamaModel: Equatable, Sendable {
+    public let name: String
+    public let vision: Bool
+
+    public init(name: String, vision: Bool = false) {
+        self.name = name
+        self.vision = vision
+    }
+}
+
 /// Pure logic for "is the selected model able to do real work, and if not,
 /// what do we tell the user and what do we offer". The Demo model plans and
 /// never acts; a user who lands on it (or on a provider with no key) must be
@@ -78,12 +94,17 @@ public enum ModelChoice {
                               "moondream", "gemma3", "granite3.2-vision", "mistral-small3", "-vl", "vision"]
 
     /// A pulled Ollama model that can see the screen: the Local default when
-    /// it is pulled, else the first that looks like a vision model.
-    public static func visionModel(_ pulled: [String]) -> String? {
-        let names = pulled.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    /// it is pulled, else one Ollama flags as vision-capable, else the first
+    /// whose name looks like a vision model (an older server reports no
+    /// capabilities, so the name remains the only clue).
+    public static func visionModel(_ pulled: [OllamaModel]) -> String? {
+        let usable = pulled
+            .map { ($0.name.trimmingCharacters(in: .whitespaces), $0.vision) }
+            .filter { !$0.0.isEmpty }
         let local = BrainLaunch.provider(named: "Local").defaultModel
-        if names.contains(local) { return local }
-        return names.first { n in visionHints.contains { n.lowercased().contains($0) } }
+        if usable.contains(where: { $0.0 == local }) { return local }
+        if let flagged = usable.first(where: { $0.1 }) { return flagged.0 }
+        return usable.first { n in visionHints.contains { n.0.lowercased().contains($0) } }?.0
     }
 
     /// Providers with a key, in the Settings order.
@@ -101,7 +122,7 @@ public enum ModelChoice {
     /// The disclosure names the chosen provider's company before anything is
     /// sent (AppState.connect waits for that consent).
     public static func firstWorking(keySaved: (String) -> Bool, chatgpt: ChatGPTPlan.SignIn,
-                                    ollamaModels: [String], picks: ModelPicks = .shared) -> (provider: String, model: String) {
+                                    ollamaModels: [OllamaModel], picks: ModelPicks = .shared) -> (provider: String, model: String) {
         let keyed = keyedProviders
         let measured = picks.measuredSafeOrder(vendors: keyed.map(\.vendor))
         for vendor in measured {

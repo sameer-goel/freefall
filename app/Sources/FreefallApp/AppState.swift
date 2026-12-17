@@ -387,7 +387,7 @@ final class AppState: ObservableObject {
     /// This app's own grants, read without prompting; replaced in tests.
     var readPermissions: () -> InputReadiness.Permissions = { PermissionsModel.current }
     /// Models Ollama has pulled on this Mac (loopback only, no proxy); replaced in tests.
-    lazy var listOllamaModels: (@escaping ([String]) -> Void) -> Void = { [unowned self] done in
+    lazy var listOllamaModels: (@escaping ([OllamaModel]) -> Void) -> Void = { [unowned self] done in
         AppState.pulledOllamaModels(baseURL: self.localBaseURL, done: done)
     }
     /// `codex login status` into `chatgptSignIn`; replaced in tests (no process runs).

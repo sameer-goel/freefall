@@ -25,7 +25,7 @@ extension AppState {
         guard ModelChoice.mayImprove(provider: provider) else { done(); return }
         // Both checks call back on the main queue; the pick runs after the second.
         var remaining = 2
-        var pulled: [String] = []
+        var pulled: [OllamaModel] = []
         let finish = { [weak self] in
             remaining -= 1
             guard remaining == 0, let self else { return }
@@ -58,9 +58,14 @@ extension AppState {
         applyBrainSettings()  // before the consent this only stops a brain; never sends
     }
 
-    /// GET <base>/models on Ollama's OpenAI-compatible API, only when it runs
-    /// on this Mac, with no proxy and a 1 s limit. Any failure is "none pulled".
-    static func pulledOllamaModels(baseURL: String?, done: @escaping ([String]) -> Void) {
+    /// Models pulled on this Mac, each with Ollama's own vision flag. Every
+    /// request goes to loopback only, with no proxy and a 1 s limit. Any
+    /// failure is "none pulled".
+    ///
+    /// GET <base>/models gives the names on the OpenAI-compatible API; Ollama's
+    /// native /api/tags adds `capabilities`, which is how a pulled model with an
+    /// unhelpful name (qwen3.5:9b) is known to see the screen.
+    static func pulledOllamaModels(baseURL: String?, done: @escaping ([OllamaModel]) -> Void) {
         let base = (baseURL ?? "http://127.0.0.1:11434/v1").trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         guard let url = URL(string: base + "/models"), let host = url.host,
               ["127.0.0.1", "localhost", "::1"].contains(host.lowercased()) else {
@@ -72,11 +77,47 @@ extension AppState {
         config.timeoutIntervalForRequest = 1
         config.timeoutIntervalForResource = 1
         let session = URLSession(configuration: config)
+        let finish = { (models: [OllamaModel]) in
+            session.finishTasksAndInvalidate()
+            DispatchQueue.main.async { done(models) }
+        }
         session.dataTask(with: url) { data, _, _ in
             let names = data.flatMap { ollamaModelNames($0) } ?? []
-            session.finishTasksAndInvalidate()
-            DispatchQueue.main.async { done(names) }
+            guard let tags = tagsURL(for: base) else { finish(names.map { OllamaModel(name: $0) }); return }
+            var request = URLRequest(url: tags)
+            request.timeoutInterval = 1
+            session.dataTask(with: request) { d, _, _ in
+                let vision = d.flatMap { ollamaVisionModels($0) } ?? []
+                finish(names.map { OllamaModel(name: $0, vision: vision.contains($0)) })
+            }.resume()
         }.resume()
+    }
+
+    /// `http://127.0.0.1:11434/v1` -> `http://127.0.0.1:11434/api/tags`; nil when
+    /// the base is not a loopback origin, so nothing is asked of another host.
+    static func tagsURL(for base: String) -> URL? {
+        guard var parts = URLComponents(string: base), let rawHost = parts.host,
+              ["127.0.0.1", "localhost", "::1"].contains(rawHost.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()),
+              ["http", "https"].contains(parts.scheme) else { return nil }
+        if parts.path.lowercased().hasSuffix("/v1") { parts.path = String(parts.path.dropLast(3)) }
+        parts.query = nil
+        parts.fragment = nil
+        parts.path += "/api/tags"
+        return parts.url
+    }
+
+    /// `{"models": [{"name": "qwen3.5:9b", "capabilities": ["completion", "vision"]}]}`
+    /// -> the names that can see the screen.
+    static func ollamaVisionModels(_ data: Data) -> Set<String>? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rows = obj["models"] as? [[String: Any]] else { return nil }
+        var seen = Set<String>()
+        for row in rows {
+            guard let name = row["name"] as? String,
+                  let caps = row["capabilities"] as? [String], caps.contains("vision") else { continue }
+            seen.insert(name)
+        }
+        return seen
     }
 
     /// `{"data": [{"id": "qwen3-vl:4b-instruct"}, ...]}` -> the ids.

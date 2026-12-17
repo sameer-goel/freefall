@@ -13,8 +13,12 @@ import Testing
 
     func keys(_ accounts: String...) -> (String) -> Bool { { accounts.contains($0) } }
 
-    func pick(_ k: (String) -> Bool, _ c: ChatGPTPlan.SignIn = .signedOut, _ o: [String] = []) -> String {
-        let p = ModelChoice.firstWorking(keySaved: k, chatgpt: c, ollamaModels: o, picks: picks)
+    /// `o` are the pulled names; `vision` is the subset Ollama's /api/tags
+    /// reported as able to see the screen.
+    func pick(_ k: (String) -> Bool, _ c: ChatGPTPlan.SignIn = .signedOut, _ o: [String] = [],
+              vision: [String] = []) -> String {
+        let models = o.map { OllamaModel(name: $0, vision: vision.contains($0)) }
+        let p = ModelChoice.firstWorking(keySaved: k, chatgpt: c, ollamaModels: models, picks: picks)
         return BrainLaunch.spec(provider: p.provider, model: p.model)
     }
 
@@ -90,9 +94,28 @@ import Testing
     }
 
     @Test func visionModelPrefersTheLocalDefaultThenAVisionName() {
-        #expect(ModelChoice.visionModel(["gemma3:4b", "qwen3-vl:4b-instruct"]) == "qwen3-vl:4b-instruct")
-        #expect(ModelChoice.visionModel(["llama3:8b", "qwen2.5vl:7b"]) == "qwen2.5vl:7b")
-        #expect(ModelChoice.visionModel(["llama3:8b", " "]) == nil)
+        #expect(ModelChoice.visionModel([OllamaModel(name: "gemma3:4b"), OllamaModel(name: "qwen3-vl:4b-instruct")])
+            == "qwen3-vl:4b-instruct")
+        #expect(ModelChoice.visionModel([OllamaModel(name: "llama3:8b"), OllamaModel(name: "qwen2.5vl:7b")])
+            == "qwen2.5vl:7b")
+        #expect(ModelChoice.visionModel([OllamaModel(name: "llama3:8b"), OllamaModel(name: " ")]) == nil)
+    }
+
+    @Test func aModelOllamaFlagsAsVisionWinsEvenWhenItsNameSaysNothing() {
+        // A pulled model whose name matches no hint (a renamed or private
+        // build): Ollama's own capability flag is the only way to know it sees.
+        let pulled = [OllamaModel(name: "llama3:8b"), OllamaModel(name: "atlas-9b:latest", vision: true)]
+        #expect(ModelChoice.visionModel(pulled) == "atlas-9b:latest")
+        #expect(pick(keys(), .missing, ["llama3:8b", "atlas-9b:latest"], vision: ["atlas-9b:latest"])
+            == "ollama:atlas-9b:latest")
+        // No flag and no hint keeps it refused: a text-only model cannot read a screenshot.
+        #expect(ModelChoice.visionModel([OllamaModel(name: "llama3:8b"), OllamaModel(name: "atlas-9b:latest")]) == nil)
+        #expect(pick(keys(), .missing, ["llama3:8b", "atlas-9b:latest"]) == "fake:demo")
+        // The hint list still works alone, for a server that reports no capabilities.
+        #expect(ModelChoice.visionModel([OllamaModel(name: "qwen3.5:9b")]) == "qwen3.5:9b")
+        // The provider's own default still beats both.
+        #expect(ModelChoice.visionModel([OllamaModel(name: "qwen3.5:9b", vision: true),
+                                        OllamaModel(name: "qwen3-vl:4b-instruct")]) == "qwen3-vl:4b-instruct")
     }
 
     @Test func onlyAPickBelowTheMeasuredSafeProvidersAndTheChatGPTPlanCanImprove() {
