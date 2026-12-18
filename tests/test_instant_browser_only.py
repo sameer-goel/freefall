@@ -1,7 +1,7 @@
-"""Browser shortcuts (find bar, back, forward, reload, new tab) run locally
-only when a known browser is the app input goes to: the target app, else the
-app the client reports in front. Elsewhere the same keys do something else
-(cmd+r is Run in Xcode and Reply in Mail, cmd+[ outdents in code editors), so
+"""Browser shortcuts (find bar, back, forward, reload, new tab, close tab,
+numbered tabs) run locally only when a known browser is the app input goes
+to: the target app, else the app the client reports in front. Elsewhere the
+same keys do something else (cmd+r is Run in Xcode and Reply in Mail, cmd+[ outdents in code editors), so
 the phrase goes to the model as before. Undo stays global. No TCP, model or
 real input."""
 
@@ -14,7 +14,23 @@ from test_instant import NoNetwork, ack, client, send, until
 
 from freefall import instant
 
-BROWSER_PHRASES = ["Open the find bar.", "find", "go back", "go forward", "reload", "refresh", "new tab", "atrás"]
+BROWSER_PHRASES = [
+    "Open the find bar.",
+    "find",
+    "go back",
+    "go forward",
+    "reload",
+    "refresh",
+    "new tab",
+    "close tab",
+    "tab 3",
+    "last tab",
+    "find next",
+    "next match",
+    "actual size",
+    "zoom reset",
+    "atrás",
+]
 NOT_BROWSERS = [
     "Tor",
     "Tor Browser Launcher",
@@ -72,6 +88,8 @@ def test_browser_shortcuts_run_locally_in_a_browser(app):
     assert instant.is_browser(app)
     assert instant.match("reload", platform="macos", app=app).keys == ("cmd", "r")
     assert instant.match("go back", platform="windows", app=app).keys == ("alt", "left")
+    assert instant.match("close tab", platform="macos", app=app).keys == ("cmd", "w")
+    assert instant.match("tab 3", platform="linux", app=app).keys == ("control", "3")
 
 
 @pytest.mark.parametrize("app", ["Xcode", "Mail", "Visual Studio Code", None])

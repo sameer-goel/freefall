@@ -71,6 +71,45 @@ _PAGE_SCROLL = re.compile(
 _PAGE_KEY = re.compile(r"^page\s+(up|down)$", re.I)
 _ANOTHER_PAGE = re.compile(r"^(?:another|one\s+more|next)\s+(?:full\s+)?(?:page|screen)$|^another(?:\s+one)?$", re.I)
 _TAB = re.compile(r"^(?:(?:go|switch)\s+to\s+)?(?:the\s+)?(next|previous|prev)\s+tab$", re.I)
+# Jumping to a numbered tab is one chord (cmd+1..9, ctrl+1..9) and the most
+# repeated browser request that was still costing a model call. Word forms
+# come from dictation ("tab nine"); "last" is the ninth, like the browsers.
+_TAB_DIGITS = {
+    "1": "1",
+    "2": "2",
+    "3": "3",
+    "4": "4",
+    "5": "5",
+    "6": "6",
+    "7": "7",
+    "8": "8",
+    "9": "9",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "dos": "2",
+    "tres": "3",
+    "cuatro": "4",
+    "cinco": "5",
+    "seis": "6",
+    "siete": "7",
+    "ocho": "8",
+    "nueve": "9",
+}
+_TAB_LAST = r"last|final|última|ultima"
+_TAB_JUMP = re.compile(
+    "^(?:(?:go|switch|jump|move)\\s+to\\s+|show\\s+|select\\s+|ve\\s+a\\s+la\\s+|c[aá]mbiate\\s+a\\s+la\\s+)?"
+    "(?:la\\s+)?(?:the\\s+)?"
+    "(?:(?:tab|pesta[nñ]a)\\s+(?P<num>" + "|".join(_TAB_DIGITS) + ")"
+    r"|(?P<last>" + _TAB_LAST + r")\s+(?:tab|pesta[nñ]a))$",
+    re.I,
+)
 _ZOOM = re.compile(r"^zoom\s+(in|out)$", re.I)
 _CLICK = re.compile(r"^(?:(double|right)[\s-]+)?click(?:\s+(?:here|there|it|that))?$", re.I)
 # Common app shortcuts, English and Spanish, by exact phrasing only: anything
@@ -90,14 +129,37 @@ _SHORTCUT_PHRASES = {
     ),
     "new_tab": r"(?:open\s+)?(?:a\s+)?new\s+tab|(?:abr[ea]\s+)?(?:una\s+)?nueva\s+pesta[nñ]a",
     "undo": r"undo(?:\s+(?:that|it|this))?|deshac(?:er|e)(?:\s+eso)?",
+    "redo": r"redo(?:\s+(?:that|it|this))?|rehac(?:er|e)(?:\s+eso)?",
+    "find_next": r"find\s+next|next\s+match|busca(?:r)?\s+(?:el\s+)?siguiente",
+    "find_previous": r"find\s+(?:previous|prev)|previous\s+match|busca(?:r)?\s+(?:el\s+)?anterior",
+    "zoom_reset": r"(?:zoom|actual)\s+(?:size|reset)|reset\s+zoom|100\s*(?:%|percent)"
+                  r"|tama[nñ]o\s+real|restablece(?:r)?\s+el\s+zoom",
+    "close_tab": r"close(?:\s+(?:this|the|my))?[\s-]+tab"
+                 r"|(?:cerrar|cierr[ae])\s+(?:esta\s+|la\s+|mi\s+)?pesta[nñ]a",
+    "select_all": r"select\s+(?:all|everything)|mark\s+(?:all|everything)"
+                  r"|(?:selecciona|seleccionar|marca)\s+todo",
+    "copy": r"copy(?:\s+(?:that|it|this))?|copia(?:r)?(?:\s+(?:eso|esto|lo|todo))?",
+    "minimize": r"minimi[sz]e(?:\s+(?:the\s+|this\s+|my\s+)?window)?"
+                r"|minimi[sz]a(?:r)?(?:\s+(?:la\s+|esta\s+)?ventana)?",
+    "scroll_top": r"(?:scroll|go|jump|move)\s+(?:back\s+)?to\s+(?:the\s+)?top"
+                  r"|back\s+to\s+(?:the\s+)?top"
+                  r"|top\s+of\s+(?:the\s+|this\s+)?(?:page|screen|document)"
+                  r"|al\s+(?:principio|inicio)",
+    "scroll_bottom": r"(?:scroll|go|jump|move)\s+to\s+(?:the\s+)?(?:bottom|end)"
+                     r"|(?:bottom|end)\s+of\s+(?:the\s+|this\s+)?(?:page|screen|document)"
+                     r"|al\s+final",
 }
 _SHORTCUT = re.compile("^(?:" + "|".join(f"(?P<{name}>{rx})" for name, rx in _SHORTCUT_PHRASES.items()) + ")$", re.I)
 # These keys mean something else outside a browser: cmd+r is Run in Xcode and
 # Reply in Mail, cmd+[ outdents in code editors, cmd+t opens the Fonts panel
-# in Mail, cmd+f finds in the source, not on a page. They run locally only
-# when the app input goes to is a known browser; anywhere else (or when the
-# brain does not know the app) the phrase goes to the model. Undo is global.
-BROWSER_ONLY = frozenset({"find", "back", "forward", "reload", "new_tab"})
+# in Mail, cmd+f finds in the source, not on a page, cmd+w closes a document
+# in an editor and a window in Finder. They run locally only when the app
+# input goes to is a known browser; anywhere else (or when the brain does not
+# know the app) the phrase goes to the model. Undo, copy, select all,
+# minimize, redo and the page edges are harmless chords and stay global.
+BROWSER_ONLY = frozenset(
+    {"find", "back", "forward", "reload", "new_tab", "close_tab", "find_next", "find_previous", "zoom_reset"}
+)
 # Browser app names as the clients report them (macOS localizedName, the
 # Windows and Linux target's name), lowercased, without ".exe".
 _BROWSER_NAMES = frozenset(
@@ -144,14 +206,39 @@ def is_browser(app: str | None) -> bool:
     return name in _BROWSER_NAMES or bool(_BROWSER_FAMILY.match(name))
 
 
+_SHORTCUT_KEY = {
+    "find": "f",
+    "reload": "r",
+    "new_tab": "t",
+    "undo": "z",
+    "redo": "z",  # shift below
+    "close_tab": "w",
+    "select_all": "a",
+    "copy": "c",
+    "minimize": "m",
+    "find_next": "g",
+    "find_previous": "g",  # shift below
+    "zoom_reset": "0",
+}
+# Page edges: cmd+up and cmd+down on macOS, Ctrl+Home and Ctrl+End elsewhere.
+_SCROLL_EDGE = {"scroll_top": ("up", "home"), "scroll_bottom": ("down", "end")}
+# These carry a shift: cmd+shift+z for redo, cmd+shift+g for find previous.
+_SHIFT_KEYS = frozenset({"redo", "find_previous"})
+
+
 def _shortcut_keys(name: str, platform: str | None) -> tuple[str, ...]:
     mac = resolve_platform(platform) == "macos"
     if name == "back":
         return ("cmd", "[") if mac else ("alt", "left")
     if name == "forward":
         return ("cmd", "]") if mac else ("alt", "right")
-    key = {"find": "f", "reload": "r", "new_tab": "t", "undo": "z"}[name]
-    return ("cmd" if mac else "control", key)
+    if name in _SCROLL_EDGE:
+        mac_key, other_key = _SCROLL_EDGE[name]
+        return ("cmd", mac_key) if mac else ("control", other_key)
+    mod = "cmd" if mac else "control"
+    if name in _SHIFT_KEYS:
+        return (mod, "shift", _SHORTCUT_KEY[name])
+    return (mod, _SHORTCUT_KEY[name])
 
 
 _REPEAT = re.compile(
@@ -201,8 +288,9 @@ def match(
     session; "again" and "a little more" match only within 15 s of it.
     `platform` (session.create; None: the brain's own OS): zoom uses ctrl off macOS.
     `app` is the app input goes to (the target app, else the frontmost app
-    the client reports; None: unknown). Find, back, forward, reload and new
-    tab match only when it is a known browser (BROWSER_ONLY).
+    the client reports; None: unknown). Find, back, forward, reload, new tab
+    and close tab match only in a known browser (BROWSER_ONLY), and so do
+    numbered tabs.
     """
     if not isinstance(text, str) or "\n" in text.strip() or len(text) > MAX_TYPE_CHARS + 16:
         return None
@@ -331,6 +419,15 @@ def match(
     if m:
         keys = ("control", "tab") if m.group(1) == "next" else ("control", "shift", "tab")
         return Intent("press", keys=keys)
+
+    m = _TAB_JUMP.match(unicodedata.normalize("NFC", low))
+    if m:
+        # cmd+3 is a view mode in Finder and a panel in Xcode: browsers only.
+        if not is_browser(app):
+            return None
+        n = "9" if m.group("last") else _TAB_DIGITS[m.group("num").lower()]
+        mod = "cmd" if resolve_platform(platform) == "macos" else "control"
+        return Intent("press", keys=(mod, n))
 
     m = _ZOOM.match(low)
     if m:

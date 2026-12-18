@@ -158,7 +158,7 @@ flowchart LR
 - **Voice in.** Live microphone or a WAV file. Partial transcripts are checked while you speak, and the agent starts as soon as the request is complete.
 - **Voice that stays on your Mac.** `--stt whisper-local` (Settings > Voice > "Voice stays on this Mac") turns speech into text on a local Whisper server on 127.0.0.1; other hosts, redirects and proxies are refused. See [Voice that stays on your Mac](#voice-that-stays-on-your-mac).
 - **Speak your language.** `--stt-language es` (or fr, de, pt-BR, ar, hi, zh, ja, ko, ru ...) goes to speech-to-text and tells the planner how to read you; commands stay English.
-- **Instant commands, no model.** "Scroll down", "next tab", "zoom in", "press cmd+t", "click", "type hello", "open Safari", and "again" or "a little more" after a scroll run in about a millisecond with no model call and no key, through the same safety gate and mode as everything else. Anything else goes to the model. See [Command grammar](#command-grammar).
+- **Instant commands, no model.** "Scroll down", "next tab", "zoom in", "tab 3", "close tab", "scroll to top", "copy", "select all", "press cmd+t", "click", "type hello", "open Safari", and "again" or "a little more" after a scroll run in about a millisecond (about 4 microseconds in the matcher) with no model call, no token and no key, through the same safety gate and mode as everything else. Anything else goes to the model. See [Command grammar](#command-grammar).
 - **Commands run as they stream.** The planner writes one command per line (`click`, `type`, `press`, `drag`, `scroll`, ...) and each line runs the moment it is complete.
 - **Fast decision model.** Bounded questions (is this speech for me, is the step done, is this action risky, is the plan stale) go to a typed decision backend: OpenAI Decisions, structured output from any provider, TypeSafe, or an offline heuristic.
 - **Realtime and computer-use models.** OpenAI Realtime, Gemini Live and Gemini Computer Use are supported providers.
@@ -479,6 +479,9 @@ circle X Y R        arrow X1 Y1 X2 Y2   highlight X Y W H    clear   (ink on the
 | scroll up / down [N], scroll down a bit | `scroll` at the pointer (push to talk) or the screen centre |
 | next tab, previous tab | `press control+tab`, `press control+shift+tab` |
 | zoom in, zoom out | `press cmd+=`, `press cmd+-` |
+| find, go back, go forward, reload, new tab, close tab, tab 3, last tab | one chord, in a browser only: `press cmd+f`, `cmd+[`, `cmd+]`, `cmd+r`, `cmd+t`, `cmd+w`, `cmd+3`, `cmd+9` (Ctrl on Windows and Linux, Home/End and Alt+arrows where they differ). Outside a browser, and when the app is unknown, the phrase goes to the model instead |
+| copy, select all, undo, redo, minimize, scroll to top, scroll to bottom | `press cmd+c`, `cmd+a`, `cmd+z`, `cmd+shift+z`, `cmd+m`, `cmd+up`, `cmd+down`; global, because none of them types or destroys anything |
+| encuentra el siguiente, tamaño real, cierra la pestaña, ve a la pesta\u00f1a 4 | the same chords in Spanish; a bare imperative such as “deshaz” or “rehaz” goes to the model |
 | press cmd+t, press return | `press ...` |
 | click, double click, right click | at the pointer when you release the talk shortcut (⌃Space by default) |
 | type hello, type "see you at 5, ok" | `type "..."` (quote text that reads like a task) |

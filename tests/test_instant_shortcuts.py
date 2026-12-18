@@ -20,6 +20,16 @@ MAC = {
     "reload": ("cmd", "r"),
     "new_tab": ("cmd", "t"),
     "undo": ("cmd", "z"),
+    "close_tab": ("cmd", "w"),
+    "select_all": ("cmd", "a"),
+    "copy": ("cmd", "c"),
+    "minimize": ("cmd", "m"),
+    "scroll_top": ("cmd", "up"),
+    "scroll_bottom": ("cmd", "down"),
+    "redo": ("cmd", "shift", "z"),
+    "find_next": ("cmd", "g"),
+    "find_previous": ("cmd", "shift", "g"),
+    "zoom_reset": ("cmd", "0"),
 }
 OTHER = {
     "find": ("control", "f"),
@@ -28,6 +38,16 @@ OTHER = {
     "reload": ("control", "r"),
     "new_tab": ("control", "t"),
     "undo": ("control", "z"),
+    "close_tab": ("control", "w"),
+    "select_all": ("control", "a"),
+    "copy": ("control", "c"),
+    "minimize": ("control", "m"),
+    "scroll_top": ("control", "home"),
+    "scroll_bottom": ("control", "end"),
+    "redo": ("control", "shift", "z"),
+    "find_next": ("control", "g"),
+    "find_previous": ("control", "shift", "g"),
+    "zoom_reset": ("control", "0"),
 }
 
 PHRASES = [
@@ -58,7 +78,86 @@ PHRASES = [
     ("Undo that, please", "undo"),
     ("Deshacer", "undo"),
     ("¡Deshaz eso!", None),  # imperative "deshaz" is not in the list: the model decides
+    ("Close the tab", "close_tab"),
+    ("close this tab", "close_tab"),
+    ("close-tab", "close_tab"),
+    ("Cierra la pestaña", "close_tab"),
+    ("cerrar la pestaña", "close_tab"),
+    ("select all", "select_all"),
+    ("Select Everything.", "select_all"),
+    ("mark all", "select_all"),
+    ("selecciona todo", "select_all"),
+    ("copy", "copy"),
+    ("Copy that", "copy"),
+    ("copiar", "copy"),
+    ("minimize", "minimize"),
+    ("Minimise the window", "minimize"),
+    ("minimiza la ventana", "minimize"),
+    ("scroll to top", "scroll_top"),
+    ("back to the top", "scroll_top"),
+    ("top of page", "scroll_top"),
+    ("al principio", "scroll_top"),
+    ("scroll to the bottom", "scroll_bottom"),
+    ("go to end", "scroll_bottom"),
+    ("bottom of the page", "scroll_bottom"),
+    ("al final", "scroll_bottom"),
+    ("redo", "redo"),
+    ("Redo that", "redo"),
+    ("rehaz eso", None),  # imperative "rehaz", like "deshaz": the model decides
+    ("find next", "find_next"),
+    ("next match", "find_next"),
+    ("buscar el siguiente", "find_next"),
+    ("find previous", "find_previous"),
+    ("find prev", "find_previous"),
+    ("zoom reset", "zoom_reset"),
+    ("actual size", "zoom_reset"),
+    ("100%", "zoom_reset"),
+    ("tama\xf1o real", "zoom_reset"),
 ]
+
+
+TABS = [
+    ("tab 2", "2"),
+    ("go to tab 3", "3"),
+    ("switch to the tab 4", "4"),
+    ("jump to tab five", "5"),
+    ("select tab 9", "9"),
+    ("last tab", "9"),
+    ("the final tab", "9"),
+    ("pestaña 2", "2"),
+    ("ve a la pestaña 4", "4"),
+    ("cámbiate a la pestaña 7", "7"),
+    ("última pestaña", "9"),
+]
+
+
+@pytest.mark.parametrize("text, n", TABS)
+def test_numbered_tabs_map_to_one_chord_per_platform(text, n):
+    # "tab nine" is the same chord; the digit is never typed anywhere.
+    mac = instant.match(text, platform="macos", app="Firefox")
+    win = instant.match(text, platform="windows", app="chrome.exe")
+    assert mac is not None and mac.kind == "press" and mac.keys == ("cmd", n), text
+    assert win is not None and win.kind == "press" and win.keys == ("control", n), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "copy the file to Anna",  # a task, and "to" makes it one
+        "select all the rows and delete them",
+        "scroll to top and click save",
+        "minimize all windows",
+        "close tab and open gmail",
+        "go to the bottom of the form and submit",
+        'tab 2 then close it',
+        '"copy"',  # quoted: words to act on, never a shortcut
+        "tab",  # a key to press, said as "press tab"
+        "tab ten",  # no cmd+10 chord exists
+        "tab 12",
+    ],
+)
+def test_new_phrases_that_are_not_one_chord_stay_with_the_model(text):
+    assert instant.match(text, platform="macos", app="Safari") is None
 
 
 @pytest.mark.parametrize("text, name", PHRASES)
