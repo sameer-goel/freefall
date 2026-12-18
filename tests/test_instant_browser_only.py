@@ -186,3 +186,55 @@ def test_the_target_app_decides_over_the_frontmost_report(monkeypatch, target, f
     asyncio.run(run())
     assert seen == [target]
     assert bool(models) is not instant_reload
+
+@pytest.mark.parametrize(
+    "text, line",
+    [
+        ("tab 3", "press cmd+3"),
+        ("tap three", "press cmd+3"),      # what dictation actually sends for "tab 3"
+        ("last tab", "press cmd+9"),
+        ("find", "press cmd+f"),
+        ("scroll to top", "press cmd+up"),
+    ],
+)
+def test_aside_in_front_runs_the_shortcuts_locally(monkeypatch, text, line):
+    """Over the wire, with Aside reported in front: the phrase must become one
+    local chord with no model. The harness session has a real provider spec and
+    no API key, so a fall-through to the planner would stop the run instead."""
+    as_brain_host(monkeypatch, "macos")
+    net = NoNetwork(monkeypatch)
+
+    async def run():
+        async with client("background") as (ws, s):
+            await send(ws, "client.state", held=[], frontmost_app="Aside")
+            await send(ws, "input.text.append", text=text)
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            assert c["line"] == line
+            await ack(ws, c)
+            await until(ws, "task.updated", state="done")
+            assert not net.calls
+
+    asyncio.run(run())
+    assert net.calls == []
+
+def test_close_tab_in_a_browser_is_free_but_always_asks(monkeypatch):
+    """`cmd+w` is a quit-or-close chord, so the gate confirms it even in a
+    browser: no model, no token, one tap to approve. confirmations=false does
+    not skip this class (config.py: it asks only before quit and close)."""
+    as_brain_host(monkeypatch, "macos")
+    net = NoNetwork(monkeypatch)
+
+    async def run():
+        async with client("background") as (ws, s):
+            await send(ws, "client.state", held=[], frontmost_app="Aside")
+            await send(ws, "input.text.append", text="close tab")
+            asked = await until(ws, "confirm.request")
+            assert asked["summary"] == "press cmd+w"
+            await send(ws, "confirm.reply", confirm_id=asked["confirm_id"], approved=True)
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            assert c["line"] == "press cmd+w"
+            await ack(ws, c)
+            await until(ws, "task.updated", state="done")
+
+    asyncio.run(run())
+    assert net.calls == []
