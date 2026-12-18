@@ -106,7 +106,7 @@ _TAB_LAST = r"last|final|última|ultima"
 _TAB_JUMP = re.compile(
     "^(?:(?:go|switch|jump|move)\\s+to\\s+|show\\s+|select\\s+|ve\\s+a\\s+la\\s+|c[aá]mbiate\\s+a\\s+la\\s+)?"
     "(?:la\\s+)?(?:the\\s+)?"
-    "(?:(?:tab|pesta[nñ]a)\\s+(?P<num>" + "|".join(_TAB_DIGITS) + ")"
+    "(?:(?:tab|tap|pesta[nñ]a)\\s+(?P<num>" + "|".join(_TAB_DIGITS) + ")"
     r"|(?P<last>" + _TAB_LAST + r")\s+(?:tab|pesta[nñ]a))$",
     re.I,
 )
@@ -188,6 +188,11 @@ _BROWSER_NAMES = frozenset(
         "epiphany",
         "gnome web",
         "konqueror",
+        "aside",
+        "browseros",
+        "sidekick",
+        "helium",
+        "maxthon",
     }
 )
 # Families with channels and editions: "Google Chrome Canary", "Firefox

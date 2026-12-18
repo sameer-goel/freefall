@@ -124,6 +124,7 @@ TABS = [
     ("select tab 9", "9"),
     ("last tab", "9"),
     ("the final tab", "9"),
+    ("tap 3", "3"),  # dictation hears "tab 3" as "tap three"
     ("pestaña 2", "2"),
     ("ve a la pestaña 4", "4"),
     ("cámbiate a la pestaña 7", "7"),

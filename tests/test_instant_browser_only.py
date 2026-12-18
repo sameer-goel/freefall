@@ -50,6 +50,7 @@ NOT_BROWSERS = [
     None,  # the brain does not know the app (no target, nothing reported)
 ]
 BROWSERS = [
+    "Aside",  # at.studio.AsideBrowser: Chromium, so cmd+1..9 and cmd+w mean what they mean elsewhere
     "Tor Browser",
     "Mullvad Browser",
     "mullvad browser.exe",
